@@ -20,7 +20,21 @@ def main():
     # 1. Create UserClient
     # 2. Create OpenAIClient with all tools (WebSearchTool, GetUserByIdTool, SearchUsersTool, CreateUserTool, UpdateUserTool, DeleteUserTool)
     # 3. Create Conversation and add there first System message with SYSTEM_PROMPT (you need to write it in task.prompts#SYSTEM_PROMPT)
-
+    user_client = UserClient()
+    openai_client = OpenAIClient(
+        api_key=OPENAI_API_KEY,
+        tools=[
+            WebSearchTool(OPENAI_API_KEY),
+            GetUserByIdTool(user_client),
+            SearchUsersTool(user_client),
+            CreateUserTool(user_client),
+            UpdateUserTool(user_client),
+            DeleteUserTool(user_client)
+        ],
+        model="gpt-5-nano"
+    )
+    conversation = Conversation()
+    conversation.add_message(Message(role=Role.SYSTEM, content=SYSTEM_PROMPT))
     print("Type your question or 'exit' to quit.")
     print("Sample:")
     print("Add Andrej Karpathy as a new user")
@@ -35,7 +49,10 @@ def main():
         # 1. Add User message to Conversation
         # 2. Call OpenAIClient with conversation history
         # 3. Add Assistant message to Conversation and print its content
-
+        conversation.add_message(Message(role=Role.USER, content=user_input))
+        ai_response = openai_client.get_completion(conversation.messages)
+        conversation.add_message(ai_response)
+        print("AI:", ai_response.content)
 
         print("=" * 100)
         print()

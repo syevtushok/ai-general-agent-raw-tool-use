@@ -61,8 +61,22 @@ class OpenAIClient:
                 #           - add `tool_messages` to `messages` (use `extend` method)
                 #           - make recursive call (return `get_completion` with `messages` and `print_request`)
                 #       No: return `ai_response` (final assistant response)
+                message_data = choice.get("message", {})
+                content = message_data.get("content", "")
+                tool_calls = message_data.get("tool_calls", [])
+                ai_response = Message(
+                    role=Role.AI,
+                    content=content,
+                    tool_calls=tool_calls
+                )
+                if choice.get("finish_reason") == "tool_calls":
+                    messages.append(ai_response)
+                    tool_messages = self._process_tool_calls(tool_calls)
+                    messages.extend(tool_messages)
+                    return self.get_completion(messages, print_request)
+                else:
+                    return ai_response
 
-                return None
             raise ValueError("No Choice has been present in the response")
         else:
             raise Exception(f"HTTP {response.status_code}: {response.text}")
@@ -89,10 +103,25 @@ class OpenAIClient:
             #      between Assistant message `tool_calls[i][id]` and message in history.
             #      In case if no Tool message presented in history (no message at all or with different tool_call_id),
             #      then LLM with answer with Error (that not find tool message with specified id).
-            raise NotImplementedError()
+            tool_call_id = tool_call.get("id", "")
+            function = tool_call.get("function", {})
+            function_name = function.get("name", "")
+            arguments = json.loads(function.get("arguments", "{}"))
+            tool_execution_result = self._call_tool(function_name, arguments)
+            tool_messages.append(Message(
+                role=Role.TOOL,
+                name=function_name,
+                tool_call_id=tool_call_id,
+                content=tool_execution_result
+            ))
+            print(f"FUNCTION '{function_name}'\n{tool_execution_result}\n{'-'*50}")
         return tool_messages
 
     def _call_tool(self, function_name: str, arguments: dict[str, Any]) -> str:
         #TODO:
         # Get tool from `__tools_dict`, id present then return executed result, otherwise return `f"Unknown function: {function_name}"`
-        raise NotImplementedError()
+        tool = self._tools_dict.get(function_name)
+        if tool:
+            return tool.execute(arguments)
+        else:
+            return f"Unknown function: {function_name}"
